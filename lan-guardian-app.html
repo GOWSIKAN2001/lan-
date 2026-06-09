@@ -1,0 +1,1459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>LAN Guardian — AI-Powered NIDS</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+:root {
+  --bg:        #040c18;
+  --bg2:       #071424;
+  --bg3:       #0a1c32;
+  --panel:     #06101e;
+  --border:    rgba(0,200,100,0.12);
+  --border2:   rgba(56,189,248,0.12);
+  --green:     #00ff88;
+  --green2:    #00c864;
+  --blue:      #38bdf8;
+  --purple:    #a855f7;
+  --amber:     #f59e0b;
+  --red:       #f87171;
+  --red2:      #ef4444;
+  --text:      #e2e8f0;
+  --muted:     #64748b;
+  --muted2:    #334155;
+  --font-mono: 'Courier New', monospace;
+}
+
+*{margin:0;padding:0;box-sizing:border-box;}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-mono);
+  min-height: 100vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ─── HEADER ─── */
+.top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px;
+  height: 52px;
+  background: rgba(4,12,24,0.97);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  z-index: 200;
+}
+.top-left { display:flex; align-items:center; gap:12px; }
+.pulse-dot {
+  width:9px; height:9px; border-radius:50%;
+  background: var(--green);
+  box-shadow: 0 0 8px var(--green);
+  animation: blink 2s ease-in-out infinite;
+}
+@keyframes blink { 0%,100%{opacity:1;} 50%{opacity:.3;} }
+.brand { font-size:14px; font-weight:bold; letter-spacing:4px; color:var(--green); }
+.brand-sub { font-size:9px; letter-spacing:3px; color:var(--blue); opacity:.6; margin-top:1px; }
+.top-right { display:flex; align-items:center; gap:16px; }
+.status-pill {
+  display:flex; align-items:center; gap:6px;
+  padding:4px 12px; border-radius:3px;
+  background:rgba(0,255,136,0.07);
+  border:1px solid rgba(0,255,136,0.25);
+  font-size:10px; letter-spacing:2px; color:var(--green);
+}
+.status-pill.alert-active {
+  background:rgba(248,113,113,0.1);
+  border-color:rgba(248,113,113,0.4);
+  color:var(--red);
+}
+.hdr-stat { text-align:right; }
+.hdr-stat-val { font-size:13px; font-weight:bold; color:var(--text); }
+.hdr-stat-lbl { font-size:8px; letter-spacing:2px; color:var(--muted); }
+.hdr-divider { width:1px; height:28px; background:var(--muted2); }
+
+/* ─── MAIN LAYOUT ─── */
+.app-body {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+}
+
+/* ─── SIDEBAR ─── */
+.sidebar {
+  width: 200px;
+  flex-shrink: 0;
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  padding: 16px 0;
+}
+.sidebar-section {
+  font-size:8px; letter-spacing:3px; color:var(--muted);
+  padding:0 18px 8px; margin-top:8px;
+}
+.nav-item {
+  display:flex; align-items:center; gap:10px;
+  padding:10px 18px;
+  font-size:11px; letter-spacing:1.5px;
+  color:var(--muted); cursor:pointer;
+  border-left:2px solid transparent;
+  transition:all .15s;
+  user-select:none;
+}
+.nav-item:hover { color:var(--text); background:rgba(255,255,255,.03); }
+.nav-item.active {
+  color:var(--green); border-left-color:var(--green);
+  background:rgba(0,255,136,.05);
+}
+.nav-item.active .nav-icon { color:var(--green); }
+.nav-icon { font-size:14px; width:16px; text-align:center; }
+.nav-badge {
+  margin-left:auto; background:var(--red2);
+  color:#fff; font-size:9px; padding:1px 6px;
+  border-radius:10px; min-width:18px; text-align:center;
+}
+.sidebar-bottom {
+  margin-top:auto; padding:12px 18px;
+  border-top:1px solid var(--border);
+}
+.sidebar-version { font-size:8px; color:var(--muted); letter-spacing:2px; }
+
+/* ─── CONTENT ─── */
+.content {
+  flex:1; overflow-y:auto; overflow-x:hidden;
+  background:var(--bg2);
+  padding:20px;
+}
+.content::-webkit-scrollbar { width:4px; }
+.content::-webkit-scrollbar-track { background:transparent; }
+.content::-webkit-scrollbar-thumb { background:var(--muted2); border-radius:2px; }
+
+.tab-panel { display:none; }
+.tab-panel.active { display:block; }
+
+/* ─── PAGE HEADER ─── */
+.page-hdr {
+  display:flex; align-items:center; justify-content:space-between;
+  margin-bottom:20px;
+}
+.page-title { font-size:15px; font-weight:bold; letter-spacing:3px; color:var(--text); }
+.page-sub { font-size:9px; letter-spacing:2px; color:var(--muted); margin-top:3px; }
+.btn {
+  padding:7px 16px;
+  font-family:var(--font-mono); font-size:10px; letter-spacing:1.5px;
+  cursor:pointer; border-radius:3px; border:1px solid;
+  transition:all .15s; user-select:none;
+}
+.btn-green {
+  background:rgba(0,255,136,.08); border-color:rgba(0,255,136,.3);
+  color:var(--green);
+}
+.btn-green:hover { background:rgba(0,255,136,.16); box-shadow:0 0 8px rgba(0,255,136,.2); }
+.btn-red {
+  background:rgba(248,113,113,.08); border-color:rgba(248,113,113,.3);
+  color:var(--red);
+}
+.btn-red:hover { background:rgba(248,113,113,.16); }
+.btn-blue {
+  background:rgba(56,189,248,.08); border-color:rgba(56,189,248,.3);
+  color:var(--blue);
+}
+.btn-blue:hover { background:rgba(56,189,248,.16); }
+.btn-purple {
+  background:rgba(168,85,247,.08); border-color:rgba(168,85,247,.3);
+  color:var(--purple);
+}
+.btn-sm { padding:4px 10px; font-size:9px; }
+
+/* ─── GRID HELPERS ─── */
+.grid-4 { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:16px; }
+.grid-3 { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin-bottom:16px; }
+.grid-2 { display:grid; grid-template-columns:repeat(2,1fr); gap:14px; margin-bottom:16px; }
+.grid-65 { display:grid; grid-template-columns:1fr 380px; gap:14px; margin-bottom:16px; }
+
+/* ─── CARD ─── */
+.card {
+  background:var(--panel);
+  border:1px solid var(--border);
+  border-radius:6px;
+  padding:16px;
+}
+.card-title {
+  font-size:9px; letter-spacing:3px; color:var(--muted);
+  margin-bottom:12px; text-transform:uppercase;
+}
+.kpi-val { font-size:26px; font-weight:bold; color:var(--text); line-height:1; }
+.kpi-unit { font-size:10px; color:var(--muted); margin-left:4px; }
+.kpi-trend { font-size:9px; margin-top:6px; }
+.kpi-trend.up { color:var(--green); }
+.kpi-trend.down { color:var(--red); }
+.kpi-trend.neutral { color:var(--muted); }
+
+/* ─── TABLE ─── */
+.tbl-wrap { overflow-x:auto; }
+table { width:100%; border-collapse:collapse; font-size:11px; }
+thead th {
+  text-align:left; padding:8px 10px;
+  font-size:8px; letter-spacing:2px; color:var(--muted);
+  border-bottom:1px solid var(--border);
+}
+tbody tr {
+  border-bottom:1px solid rgba(255,255,255,.03);
+  transition:background .1s;
+}
+tbody tr:hover { background:rgba(255,255,255,.02); }
+tbody td { padding:9px 10px; color:var(--text); }
+.badge {
+  display:inline-block; padding:2px 8px;
+  border-radius:3px; font-size:9px; letter-spacing:1px;
+  font-weight:bold;
+}
+.badge-critical { background:rgba(239,68,68,.15); color:#f87171; border:1px solid rgba(239,68,68,.3); }
+.badge-high     { background:rgba(245,158,11,.12); color:#fbbf24; border:1px solid rgba(245,158,11,.25); }
+.badge-medium   { background:rgba(56,189,248,.1);  color:#38bdf8; border:1px solid rgba(56,189,248,.2); }
+.badge-low      { background:rgba(100,116,139,.1); color:#94a3b8; border:1px solid rgba(100,116,139,.2); }
+.badge-safe     { background:rgba(0,255,136,.08);  color:var(--green); border:1px solid rgba(0,255,136,.2); }
+.badge-online   { background:rgba(0,255,136,.08);  color:var(--green); border:1px solid rgba(0,255,136,.2); }
+.badge-offline  { background:rgba(100,116,139,.1); color:#94a3b8; border:1px solid rgba(100,116,139,.2); }
+
+/* ─── SCAN PROGRESS ─── */
+.scan-bar-wrap { background:var(--bg3); border-radius:3px; height:4px; margin:8px 0; overflow:hidden; }
+.scan-bar { height:100%; background:var(--green); border-radius:3px; transition:width .3s; }
+
+/* ─── CHART CANVAS ─── */
+.chart-wrap { position:relative; height:220px; }
+.chart-wrap-sm { position:relative; height:160px; }
+
+/* ─── NETWORK MAP ─── */
+#network-map { width:100%; height:460px; position:relative; overflow:hidden; }
+#map-svg { width:100%; height:100%; }
+.map-node { cursor:pointer; }
+.map-label { font-family:var(--font-mono); font-size:10px; fill:#94a3b8; }
+.map-label-main { fill:var(--green); font-size:11px; }
+
+/* ─── INCIDENT MODAL ─── */
+.modal-overlay {
+  display:none; position:fixed; inset:0;
+  background:rgba(0,0,0,.75); z-index:999;
+  align-items:center; justify-content:center;
+}
+.modal-overlay.open { display:flex; }
+.modal {
+  background:var(--panel);
+  border:1px solid rgba(248,113,113,.3);
+  border-radius:8px;
+  width:640px; max-width:95vw;
+  box-shadow:0 0 40px rgba(248,113,113,.15);
+}
+.modal-hdr {
+  padding:16px 20px;
+  border-bottom:1px solid rgba(248,113,113,.2);
+  display:flex; align-items:center; justify-content:space-between;
+}
+.modal-title { font-size:12px; letter-spacing:3px; color:var(--red); }
+.modal-close { background:none; border:none; color:var(--muted); cursor:pointer; font-size:18px; }
+.modal-close:hover { color:var(--text); }
+.modal-body { padding:20px; }
+.modal-footer { padding:12px 20px; border-top:1px solid var(--border); display:flex; gap:8px; justify-content:flex-end; }
+
+/* ─── WORKFLOW STEPS ─── */
+.steps { display:flex; gap:0; margin-bottom:20px; }
+.step {
+  flex:1; text-align:center; padding:10px 6px;
+  font-size:9px; letter-spacing:2px; color:var(--muted);
+  border-bottom:2px solid var(--muted2);
+  position:relative;
+}
+.step.done { color:var(--green); border-bottom-color:var(--green); }
+.step.active { color:var(--blue); border-bottom-color:var(--blue); }
+.step-num {
+  display:block; font-size:14px; font-weight:bold; margin-bottom:3px;
+}
+
+/* ─── FORM / INPUT ─── */
+.field { margin-bottom:14px; }
+.field label { display:block; font-size:9px; letter-spacing:2px; color:var(--muted); margin-bottom:5px; }
+.field input, .field select, .field textarea {
+  width:100%; background:var(--bg3);
+  border:1px solid var(--border2);
+  border-radius:3px; color:var(--text);
+  font-family:var(--font-mono); font-size:11px;
+  padding:8px 10px; outline:none;
+}
+.field input:focus, .field select:focus, .field textarea:focus {
+  border-color:rgba(56,189,248,.4);
+}
+.field select option { background:var(--bg3); }
+
+/* ─── TERMINAL LOG ─── */
+.terminal {
+  background:#020810; border:1px solid var(--border);
+  border-radius:4px; padding:12px;
+  font-size:10px; line-height:1.7; max-height:180px;
+  overflow-y:auto; color:#64748b;
+}
+.terminal::-webkit-scrollbar { width:3px; }
+.terminal::-webkit-scrollbar-thumb { background:var(--muted2); }
+.log-green { color:var(--green2); }
+.log-red { color:var(--red); }
+.log-blue { color:var(--blue); }
+.log-amber { color:var(--amber); }
+.log-purple { color:var(--purple); }
+
+/* ─── ML METER ─── */
+.ml-meter { margin-bottom:10px; }
+.ml-meter-hdr { display:flex; justify-content:space-between; font-size:10px; margin-bottom:4px; }
+.ml-meter-bar { background:var(--bg3); border-radius:2px; height:5px; overflow:hidden; }
+.ml-meter-fill { height:100%; border-radius:2px; transition:width 1s; }
+
+/* ─── ALERTS FLASH ─── */
+@keyframes flash-row { 0%{background:rgba(248,113,113,.15);} 100%{background:transparent;} }
+.new-alert-row { animation:flash-row 2s ease-out; }
+
+/* ─── TOOLTIP ─── */
+.tooltip-wrap { position:relative; display:inline-block; }
+.tooltip-wrap .tooltip-txt {
+  display:none; position:absolute; bottom:110%; left:50%;
+  transform:translateX(-50%); background:#0a1628;
+  border:1px solid var(--border2); border-radius:3px;
+  padding:4px 8px; font-size:9px; white-space:nowrap;
+  color:var(--text); z-index:50;
+}
+.tooltip-wrap:hover .tooltip-txt { display:block; }
+
+/* ─── RESPONSIVE / SCROLLBAR ─── */
+@media(max-width:900px){
+  .grid-4{grid-template-columns:repeat(2,1fr);}
+  .grid-65{grid-template-columns:1fr;}
+}
+
+/* scanline overlay */
+body::after {
+  content:''; position:fixed; inset:0;
+  background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,.02) 2px,rgba(0,0,0,.02) 4px);
+  pointer-events:none; z-index:9999;
+}
+
+/* ─── POLICIES ─── */
+.policy-row td:first-child { color:var(--green); }
+.toggle { position:relative; display:inline-block; width:36px; height:18px; }
+.toggle input { opacity:0; width:0; height:0; }
+.slider {
+  position:absolute; inset:0; background:var(--muted2);
+  border-radius:18px; cursor:pointer; transition:.2s;
+}
+.slider:before {
+  content:''; position:absolute; height:12px; width:12px;
+  left:3px; bottom:3px; background:#fff; border-radius:50%; transition:.2s;
+}
+.toggle input:checked + .slider { background:var(--green2); }
+.toggle input:checked + .slider:before { transform:translateX(18px); }
+
+/* ─── ML confusion matrix ─── */
+.conf-matrix {
+  display:grid; grid-template-columns:repeat(4,1fr);
+  gap:3px; margin-top:8px;
+}
+.conf-cell {
+  padding:8px 4px; text-align:center; border-radius:3px;
+  font-size:10px; font-weight:bold;
+}
+
+/* ─── LIVE TICKER ─── */
+.ticker {
+  display:flex; gap:24px; overflow:hidden;
+  background:rgba(0,0,0,.3); padding:5px 14px;
+  border-top:1px solid var(--border);
+  border-bottom:1px solid var(--border);
+  font-size:9px; letter-spacing:1px; color:var(--muted);
+  flex-shrink:0;
+}
+.ticker-item span { color:var(--text); }
+</style>
+</head>
+<body>
+
+<!-- ═══ TOP BAR ═══ -->
+<div class="top-bar">
+  <div class="top-left">
+    <div class="pulse-dot" id="mainDot"></div>
+    <div>
+      <div class="brand">LAN GUARDIAN</div>
+      <div class="brand-sub">AI-POWERED NIDS v2.4.1</div>
+    </div>
+  </div>
+  <div class="top-right">
+    <div class="hdr-stat">
+      <div class="hdr-stat-val" id="hdrPackets">0</div>
+      <div class="hdr-stat-lbl">PACKETS/SEC</div>
+    </div>
+    <div class="hdr-divider"></div>
+    <div class="hdr-stat">
+      <div class="hdr-stat-val" id="hdrBw">0.0</div>
+      <div class="hdr-stat-lbl">MBPS</div>
+    </div>
+    <div class="hdr-divider"></div>
+    <div class="hdr-stat">
+      <div class="hdr-stat-val" id="hdrDevices">0</div>
+      <div class="hdr-stat-lbl">DEVICES</div>
+    </div>
+    <div class="hdr-divider"></div>
+    <div class="status-pill" id="statusPill">
+      <div class="pulse-dot" style="width:6px;height:6px;"></div>
+      MONITORING
+    </div>
+  </div>
+</div>
+
+<!-- ═══ TICKER ═══ -->
+<div class="ticker" id="ticker">
+  <div class="ticker-item">INTERFACE: <span>en0</span></div>
+  <div class="ticker-item">SUBNET: <span>192.168.1.0/24</span></div>
+  <div class="ticker-item">MODEL: <span>IsolationForest + LSTM</span></div>
+  <div class="ticker-item">UPTIME: <span id="tickerUptime">00:00:00</span></div>
+  <div class="ticker-item">TOTAL PACKETS: <span id="tickerTotal">0</span></div>
+  <div class="ticker-item">ALERTS TODAY: <span id="tickerAlerts">0</span></div>
+  <div class="ticker-item">ML ACCURACY: <span>97.4%</span></div>
+</div>
+
+<!-- ═══ MAIN ═══ -->
+<div class="app-body">
+
+  <!-- Sidebar -->
+  <nav class="sidebar">
+    <div class="sidebar-section">NAVIGATION</div>
+    <div class="nav-item active" data-tab="dashboard">
+      <span class="nav-icon">◈</span> DASHBOARD
+    </div>
+    <div class="nav-item" data-tab="devices">
+      <span class="nav-icon">⬡</span> DEVICES
+      <span class="nav-badge" id="devBadge">0</span>
+    </div>
+    <div class="nav-item" data-tab="alerts">
+      <span class="nav-icon">⚠</span> ALERTS
+      <span class="nav-badge" id="alertBadge" style="background:var(--red2);">0</span>
+    </div>
+    <div class="nav-item" data-tab="traffic">
+      <span class="nav-icon">≋</span> LIVE TRAFFIC
+    </div>
+    <div class="nav-item" data-tab="map">
+      <span class="nav-icon">◎</span> NETWORK MAP
+    </div>
+    <div class="sidebar-section" style="margin-top:12px;">CONFIG</div>
+    <div class="nav-item" data-tab="policies">
+      <span class="nav-icon">⊞</span> POLICIES
+    </div>
+    <div class="nav-item" data-tab="ml">
+      <span class="nav-icon">⬡</span> ML ENGINE
+    </div>
+    <div class="sidebar-bottom">
+      <div class="sidebar-version">PRIST UNIV · AI&DS · 2024-25</div>
+    </div>
+  </nav>
+
+  <!-- Content -->
+  <div class="content" id="content">
+
+    <!-- ── TAB: DASHBOARD ── -->
+    <div class="tab-panel active" id="tab-dashboard">
+      <div class="page-hdr">
+        <div>
+          <div class="page-title">DASHBOARD</div>
+          <div class="page-sub">REAL-TIME NETWORK OVERVIEW</div>
+        </div>
+        <button class="btn btn-green" onclick="triggerScan()">▶ RUN SCAN</button>
+      </div>
+
+      <div class="grid-4">
+        <div class="card">
+          <div class="card-title">TOTAL PACKETS</div>
+          <div class="kpi-val" id="kpiPackets">0</div>
+          <div class="kpi-trend up" id="kpiPacketsTrend">▲ +0 /sec</div>
+        </div>
+        <div class="card">
+          <div class="card-title">ACTIVE DEVICES</div>
+          <div class="kpi-val" id="kpiDevices">0</div>
+          <div class="kpi-trend neutral">● on 192.168.1.0/24</div>
+        </div>
+        <div class="card">
+          <div class="card-title">THREATS DETECTED</div>
+          <div class="kpi-val" style="color:var(--red)" id="kpiThreats">0</div>
+          <div class="kpi-trend down" id="kpiThreatsTrend">▲ 0 critical</div>
+        </div>
+        <div class="card">
+          <div class="card-title">ML ANOMALY SCORE</div>
+          <div class="kpi-val" style="color:var(--purple)" id="kpiAnomaly">0.12</div>
+          <div class="kpi-trend neutral">● threshold: 0.45</div>
+        </div>
+      </div>
+
+      <div class="grid-65">
+        <div class="card">
+          <div class="card-title">NETWORK TRAFFIC — PACKETS/SEC</div>
+          <div class="chart-wrap">
+            <canvas id="trafficChart"></canvas>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">PROTOCOL DISTRIBUTION</div>
+          <div class="chart-wrap">
+            <canvas id="protoChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">RECENT ALERTS</div>
+          <div class="tbl-wrap">
+            <table>
+              <thead><tr><th>TIME</th><th>TYPE</th><th>SOURCE</th><th>SEV</th><th></th></tr></thead>
+              <tbody id="dashAlertBody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">SYSTEM LOG</div>
+          <div class="terminal" id="sysLog"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── TAB: DEVICES ── -->
+    <div class="tab-panel" id="tab-devices">
+      <div class="page-hdr">
+        <div>
+          <div class="page-title">DEVICES</div>
+          <div class="page-sub">ARP SCAN — LAN HOST DISCOVERY</div>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button class="btn btn-blue" onclick="triggerScan()">↻ ARP SCAN</button>
+          <button class="btn btn-green" onclick="exportDevices()">↓ EXPORT</button>
+        </div>
+      </div>
+      <div class="card" style="margin-bottom:14px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+          <span style="font-size:9px;letter-spacing:2px;color:var(--muted);">SCAN PROGRESS</span>
+          <span id="scanStatus" style="font-size:9px;color:var(--green);">IDLE</span>
+        </div>
+        <div class="scan-bar-wrap"><div class="scan-bar" id="scanBar" style="width:0%"></div></div>
+        <div style="font-size:9px;color:var(--muted);margin-top:4px;" id="scanInfo">Run a scan to discover devices on 192.168.1.0/24</div>
+      </div>
+      <div class="card">
+        <div class="card-title">DISCOVERED HOSTS</div>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>IP ADDRESS</th><th>MAC ADDRESS</th><th>VENDOR</th><th>HOSTNAME</th><th>STATUS</th><th>LAST SEEN</th><th>RISK</th></tr></thead>
+            <tbody id="deviceBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── TAB: ALERTS ── -->
+    <div class="tab-panel" id="tab-alerts">
+      <div class="page-hdr">
+        <div>
+          <div class="page-title">ALERTS</div>
+          <div class="page-sub">INTRUSION DETECTION LOG</div>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button class="btn btn-red btn-sm" onclick="clearAlerts()">✕ CLEAR</button>
+          <button class="btn btn-green btn-sm" onclick="exportAlerts()">↓ EXPORT CSV</button>
+        </div>
+      </div>
+      <div class="grid-4" style="margin-bottom:16px;">
+        <div class="card" style="border-color:rgba(239,68,68,.2);">
+          <div class="card-title">CRITICAL</div>
+          <div class="kpi-val" style="color:var(--red);font-size:22px;" id="cntCritical">0</div>
+        </div>
+        <div class="card" style="border-color:rgba(245,158,11,.15);">
+          <div class="card-title">HIGH</div>
+          <div class="kpi-val" style="color:#fbbf24;font-size:22px;" id="cntHigh">0</div>
+        </div>
+        <div class="card" style="border-color:rgba(56,189,248,.15);">
+          <div class="card-title">MEDIUM</div>
+          <div class="kpi-val" style="color:var(--blue);font-size:22px;" id="cntMedium">0</div>
+        </div>
+        <div class="card">
+          <div class="card-title">LOW</div>
+          <div class="kpi-val" style="color:var(--muted);font-size:22px;" id="cntLow">0</div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title" style="margin-bottom:10px;">INTRUSION EVENTS</div>
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th><th>TIMESTAMP</th><th>ATTACK TYPE</th><th>SOURCE IP</th>
+                <th>TARGET IP</th><th>PROTOCOL</th><th>SEVERITY</th><th>ML CONF</th><th>ACTION</th>
+              </tr>
+            </thead>
+            <tbody id="alertBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── TAB: TRAFFIC ── -->
+    <div class="tab-panel" id="tab-traffic">
+      <div class="page-hdr">
+        <div>
+          <div class="page-title">LIVE TRAFFIC</div>
+          <div class="page-sub">REAL-TIME PACKET STREAM ANALYSIS</div>
+        </div>
+        <div id="trafficLiveLabel" style="font-size:10px;color:var(--green);letter-spacing:2px;">● LIVE</div>
+      </div>
+      <div class="grid-4" style="margin-bottom:16px;">
+        <div class="card">
+          <div class="card-title">BANDWIDTH IN</div>
+          <div class="kpi-val" style="font-size:20px;" id="tBwIn">0.0 <span style="font-size:12px;color:var(--muted)">Mbps</span></div>
+        </div>
+        <div class="card">
+          <div class="card-title">BANDWIDTH OUT</div>
+          <div class="kpi-val" style="font-size:20px;" id="tBwOut">0.0 <span style="font-size:12px;color:var(--muted)">Mbps</span></div>
+        </div>
+        <div class="card">
+          <div class="card-title">AVG PACKET SIZE</div>
+          <div class="kpi-val" style="font-size:20px;" id="tPktSize">0 <span style="font-size:12px;color:var(--muted)">bytes</span></div>
+        </div>
+        <div class="card">
+          <div class="card-title">ACTIVE FLOWS</div>
+          <div class="kpi-val" style="font-size:20px;" id="tFlows">0</div>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">PACKET RATE — 60 SECOND WINDOW</div>
+          <div class="chart-wrap" style="height:200px;">
+            <canvas id="liveTrafficChart"></canvas>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">BANDWIDTH IN/OUT (Mbps)</div>
+          <div class="chart-wrap" style="height:200px;">
+            <canvas id="bwChart"></canvas>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">PACKET STREAM LOG</div>
+        <div class="terminal" id="packetLog" style="max-height:200px;font-size:9.5px;"></div>
+      </div>
+    </div>
+
+    <!-- ── TAB: NETWORK MAP ── -->
+    <div class="tab-panel" id="tab-map">
+      <div class="page-hdr">
+        <div>
+          <div class="page-title">NETWORK MAP</div>
+          <div class="page-sub">LIVE TOPOLOGY VISUALIZATION</div>
+        </div>
+        <button class="btn btn-green btn-sm" onclick="redrawMap()">↻ REFRESH</button>
+      </div>
+      <div class="card">
+        <div id="network-map">
+          <svg id="map-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── TAB: POLICIES ── -->
+    <div class="tab-panel" id="tab-policies">
+      <div class="page-hdr">
+        <div>
+          <div class="page-title">POLICIES</div>
+          <div class="page-sub">DETECTION RULES &amp; NETWORK CONTROLS</div>
+        </div>
+        <button class="btn btn-green btn-sm" onclick="addPolicy()">+ ADD RULE</button>
+      </div>
+      <div class="card">
+        <div class="card-title">ACTIVE RULES</div>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>RULE NAME</th><th>TYPE</th><th>CONDITION</th><th>THRESHOLD</th><th>ACTION</th><th>ENABLED</th><th></th></tr></thead>
+            <tbody id="policyBody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div style="margin-top:14px;" class="grid-2">
+        <div class="card">
+          <div class="card-title">IP WHITELIST</div>
+          <div id="whitelistBody" style="font-size:11px;line-height:2;"></div>
+          <div style="margin-top:10px;display:flex;gap:8px;">
+            <input type="text" id="whitelistInput" placeholder="192.168.1.x" style="flex:1;background:var(--bg3);border:1px solid var(--border2);border-radius:3px;padding:6px 8px;color:var(--text);font-family:var(--font-mono);font-size:10px;outline:none;">
+            <button class="btn btn-green btn-sm" onclick="addToWhitelist()">+ ADD</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">IP BLACKLIST</div>
+          <div id="blacklistBody" style="font-size:11px;line-height:2;"></div>
+          <div style="margin-top:10px;display:flex;gap:8px;">
+            <input type="text" id="blacklistInput" placeholder="10.0.0.x" style="flex:1;background:var(--bg3);border:1px solid var(--border2);border-radius:3px;padding:6px 8px;color:var(--text);font-family:var(--font-mono);font-size:10px;outline:none;">
+            <button class="btn btn-red btn-sm" onclick="addToBlacklist()">+ BLOCK</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── TAB: ML ENGINE ── -->
+    <div class="tab-panel" id="tab-ml">
+      <div class="page-hdr">
+        <div>
+          <div class="page-title">ML ENGINE</div>
+          <div class="page-sub">ISOLATION FOREST + DNN/LSTM ANOMALY DETECTION</div>
+        </div>
+        <button class="btn btn-purple btn-sm" onclick="retrain()">⟳ RETRAIN MODEL</button>
+      </div>
+      <div class="grid-4">
+        <div class="card" style="border-color:rgba(168,85,247,.2);">
+          <div class="card-title">ACCURACY</div>
+          <div class="kpi-val" style="color:var(--purple);" id="mlAcc">97.4%</div>
+          <div class="kpi-trend up">▲ +0.3% since last run</div>
+        </div>
+        <div class="card" style="border-color:rgba(168,85,247,.2);">
+          <div class="card-title">F1 SCORE</div>
+          <div class="kpi-val" style="color:var(--purple);" id="mlF1">0.961</div>
+          <div class="kpi-trend neutral">● weighted avg</div>
+        </div>
+        <div class="card" style="border-color:rgba(168,85,247,.2);">
+          <div class="card-title">PRECISION</div>
+          <div class="kpi-val" style="color:var(--purple);" id="mlPrec">0.958</div>
+        </div>
+        <div class="card" style="border-color:rgba(168,85,247,.2);">
+          <div class="card-title">RECALL</div>
+          <div class="kpi-val" style="color:var(--purple);" id="mlRecall">0.964</div>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">DETECTION RATE BY ATTACK TYPE</div>
+          <div id="attackMeters"></div>
+        </div>
+        <div class="card">
+          <div class="card-title">ACCURACY TREND</div>
+          <div class="chart-wrap-sm">
+            <canvas id="mlChart"></canvas>
+          </div>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">CONFUSION MATRIX (NORMALISED)</div>
+          <div class="conf-matrix" id="confMatrix"></div>
+        </div>
+        <div class="card">
+          <div class="card-title">MODEL INFO</div>
+          <table style="font-size:10px;width:100%;">
+            <tbody>
+              <tr><td style="color:var(--muted);padding:5px 0;">Algorithm</td><td style="color:var(--text)">Isolation Forest + DNN/LSTM</td></tr>
+              <tr><td style="color:var(--muted);padding:5px 0;">Dataset</td><td style="color:var(--text)">UNSW-NB15 / NSL-KDD</td></tr>
+              <tr><td style="color:var(--muted);padding:5px 0;">Features</td><td style="color:var(--text)">42 extracted features</td></tr>
+              <tr><td style="color:var(--muted);padding:5px 0;">Training samples</td><td style="color:var(--text)">175,341</td></tr>
+              <tr><td style="color:var(--muted);padding:5px 0;">Last trained</td><td style="color:var(--text)" id="mlLastTrained">—</td></tr>
+              <tr><td style="color:var(--muted);padding:5px 0;">Status</td><td><span class="badge badge-safe">READY</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /content -->
+</div><!-- /app-body -->
+
+<!-- ═══ INCIDENT RESPONSE MODAL ═══ -->
+<div class="modal-overlay" id="irModal">
+  <div class="modal">
+    <div class="modal-hdr">
+      <div class="modal-title">⚠ INCIDENT RESPONSE WORKFLOW</div>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="steps" id="irSteps">
+        <div class="step active" id="step1"><span class="step-num">01</span>DETECT</div>
+        <div class="step" id="step2"><span class="step-num">02</span>ANALYSE</div>
+        <div class="step" id="step3"><span class="step-num">03</span>CONTAIN</div>
+        <div class="step" id="step4"><span class="step-num">04</span>RESOLVE</div>
+      </div>
+      <div id="irContent"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-red btn-sm" onclick="closeModal()">DISMISS</button>
+      <button class="btn btn-blue btn-sm" id="irNextBtn" onclick="nextStep()">NEXT STEP →</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════════════════
+const state = {
+  packets: 0,
+  pps: 0,
+  bw: 0,
+  devices: [],
+  alerts: [],
+  critCount: 0, highCount: 0, medCount: 0, lowCount: 0,
+  uptime: 0,
+  scanning: false,
+  whitelist: ['192.168.1.1','192.168.1.100','192.168.1.101'],
+  blacklist: ['10.0.0.99','172.16.0.45'],
+  currentStep: 1,
+  currentIncident: null,
+  mlRuns: [],
+};
+
+const ATTACKS = ['Port Scan','ARP Spoof','DoS Attack','Brute Force','MITM','DNS Spoofing','Packet Flood','Rogue Device'];
+const SEVERITY = ['CRITICAL','HIGH','MEDIUM','LOW'];
+const SEVERITY_WEIGHT = [0.1, 0.25, 0.35, 0.3];
+const PROTOCOLS = ['TCP','UDP','ICMP','ARP','DNS','HTTP'];
+const VENDORS = ['Apple Inc','Samsung Electronics','Dell Technologies','TP-Link','Cisco Systems','Realtek Semi','Intel Corp','HP Inc'];
+const HOSTNAMES = ['macbook-pro','desktop-win11','android-phone','smart-tv','printer-hp','rpi-server','iot-sensor','laptop-dell'];
+
+// ═══════════════════════════════════════════════════════════════════
+// CHARTS
+// ═══════════════════════════════════════════════════════════════════
+Chart.defaults.color = '#64748b';
+Chart.defaults.borderColor = 'rgba(255,255,255,0.05)';
+
+const TRAFFIC_LABELS = Array.from({length:30}, (_,i)=>i+'s');
+const trafficData = new Array(30).fill(0);
+
+const trafficChart = new Chart(document.getElementById('trafficChart'), {
+  type:'line',
+  data:{
+    labels:TRAFFIC_LABELS,
+    datasets:[{
+      label:'Packets/sec', data:[...trafficData],
+      borderColor:'#00ff88', backgroundColor:'rgba(0,255,136,0.06)',
+      borderWidth:1.5, fill:true, tension:0.4, pointRadius:0,
+    }]
+  },
+  options:{
+    responsive:true, maintainAspectRatio:false, animation:{duration:300},
+    plugins:{legend:{display:false}},
+    scales:{
+      x:{display:false},
+      y:{min:0, grid:{color:'rgba(255,255,255,0.04)'}, ticks:{font:{family:'Courier New',size:9}}}
+    }
+  }
+});
+
+const protoChart = new Chart(document.getElementById('protoChart'), {
+  type:'doughnut',
+  data:{
+    labels:PROTOCOLS,
+    datasets:[{
+      data:[45,25,12,8,6,4],
+      backgroundColor:['rgba(0,255,136,.7)','rgba(56,189,248,.7)','rgba(168,85,247,.7)','rgba(245,158,11,.7)','rgba(248,113,113,.7)','rgba(100,116,139,.7)'],
+      borderWidth:0,
+    }]
+  },
+  options:{
+    responsive:true, maintainAspectRatio:false,
+    plugins:{
+      legend:{position:'right', labels:{font:{family:'Courier New',size:9}, boxWidth:10, padding:8}}
+    }
+  }
+});
+
+const liveTrafficChart = new Chart(document.getElementById('liveTrafficChart'), {
+  type:'line',
+  data:{
+    labels:Array.from({length:60},(_,i)=>i+''),
+    datasets:[{
+      label:'pps', data:new Array(60).fill(0),
+      borderColor:'#38bdf8', backgroundColor:'rgba(56,189,248,0.05)',
+      borderWidth:1.5, fill:true, tension:0.3, pointRadius:0,
+    }]
+  },
+  options:{
+    responsive:true, maintainAspectRatio:false, animation:{duration:200},
+    plugins:{legend:{display:false}},
+    scales:{x:{display:false},y:{min:0, grid:{color:'rgba(255,255,255,0.04)'}, ticks:{font:{family:'Courier New',size:9}}}}
+  }
+});
+
+const bwChart = new Chart(document.getElementById('bwChart'), {
+  type:'line',
+  data:{
+    labels:Array.from({length:30},(_,i)=>i+''),
+    datasets:[
+      {label:'IN', data:new Array(30).fill(0), borderColor:'#00ff88', backgroundColor:'rgba(0,255,136,0.04)', borderWidth:1.5, fill:true, tension:0.4, pointRadius:0},
+      {label:'OUT',data:new Array(30).fill(0), borderColor:'#f59e0b', backgroundColor:'rgba(245,158,11,0.04)', borderWidth:1.5, fill:true, tension:0.4, pointRadius:0},
+    ]
+  },
+  options:{
+    responsive:true, maintainAspectRatio:false, animation:{duration:300},
+    plugins:{legend:{labels:{font:{family:'Courier New',size:9}, boxWidth:8}}},
+    scales:{x:{display:false},y:{min:0, ticks:{font:{family:'Courier New',size:9}}}}
+  }
+});
+
+const mlAccData = [94.1,95.0,95.8,96.2,96.9,97.1,97.4];
+const mlChart = new Chart(document.getElementById('mlChart'), {
+  type:'line',
+  data:{
+    labels:['Run 1','Run 2','Run 3','Run 4','Run 5','Run 6','Current'],
+    datasets:[{
+      label:'Accuracy %', data:mlAccData,
+      borderColor:'#a855f7', backgroundColor:'rgba(168,85,247,0.08)',
+      borderWidth:2, fill:true, tension:0.4, pointRadius:3,
+      pointBackgroundColor:'#a855f7',
+    }]
+  },
+  options:{
+    responsive:true, maintainAspectRatio:false, animation:{duration:500},
+    plugins:{legend:{display:false}},
+    scales:{
+      x:{grid:{display:false}, ticks:{font:{family:'Courier New',size:9}}},
+      y:{min:90, max:100, grid:{color:'rgba(255,255,255,0.04)'}, ticks:{font:{family:'Courier New',size:9}}}
+    }
+  }
+});
+
+// ═══════════════════════════════════════════════════════════════════
+// INITIAL DEVICES
+// ═══════════════════════════════════════════════════════════════════
+function makeDevice(i) {
+  return {
+    ip:`192.168.1.${i}`,
+    mac:Array.from({length:6},()=>Math.floor(Math.random()*256).toString(16).padStart(2,'0')).join(':').toUpperCase(),
+    vendor: VENDORS[Math.floor(Math.random()*VENDORS.length)],
+    hostname: HOSTNAMES[Math.floor(Math.random()*HOSTNAMES.length)]+'-'+Math.floor(Math.random()*99),
+    status:'ONLINE',
+    lastSeen: new Date().toLocaleTimeString(),
+    risk: Math.random() > 0.8 ? 'HIGH' : Math.random() > 0.5 ? 'MEDIUM' : 'LOW',
+  };
+}
+[1,100,101,102,103,104,105].forEach(i => state.devices.push(makeDevice(i)));
+
+// ═══════════════════════════════════════════════════════════════════
+// POLICIES
+// ═══════════════════════════════════════════════════════════════════
+const policies = [
+  {name:'Port Scan Detect',type:'DETECTION',cond:'SYN pkt > threshold',threshold:'50 pkts/5s',action:'ALERT + LOG',enabled:true},
+  {name:'ARP Spoof Block',type:'PREVENTION',cond:'Duplicate ARP reply',threshold:'—',action:'DROP + ALERT',enabled:true},
+  {name:'DoS Rate Limit',type:'MITIGATION',cond:'ICMP flood rate',threshold:'1000 pkts/s',action:'RATE LIMIT',enabled:true},
+  {name:'Brute Force Detect',type:'DETECTION',cond:'Failed auth attempts',threshold:'10 / 60s',action:'ALERT + BLOCK',enabled:false},
+  {name:'DNS Spoof Watch',type:'DETECTION',cond:'DNS resp mismatch',threshold:'—',action:'ALERT',enabled:true},
+  {name:'Rogue DHCP Block',type:'PREVENTION',cond:'Unknown DHCP offer',threshold:'—',action:'DROP + ALERT',enabled:true},
+];
+
+// ═══════════════════════════════════════════════════════════════════
+// RENDER FUNCTIONS
+// ═══════════════════════════════════════════════════════════════════
+function riskBadge(r){ return `<span class="badge badge-${r==='HIGH'?'critical':r==='MEDIUM'?'medium':'low'}">${r}</span>`; }
+
+function renderDevices() {
+  const b = document.getElementById('deviceBody');
+  b.innerHTML = state.devices.map(d=>`
+    <tr>
+      <td style="color:var(--green)">${d.ip}</td>
+      <td style="color:var(--muted)">${d.mac}</td>
+      <td>${d.vendor}</td>
+      <td style="color:var(--blue)">${d.hostname}</td>
+      <td><span class="badge badge-${d.status==='ONLINE'?'online':'offline'}">${d.status}</span></td>
+      <td style="color:var(--muted)">${d.lastSeen}</td>
+      <td>${riskBadge(d.risk)}</td>
+    </tr>`).join('');
+  document.getElementById('devBadge').textContent = state.devices.length;
+  document.getElementById('hdrDevices').textContent = state.devices.length;
+  document.getElementById('kpiDevices').textContent = state.devices.length;
+}
+
+function renderAlerts() {
+  const b = document.getElementById('alertBody');
+  b.innerHTML = [...state.alerts].reverse().map((a,i)=>`
+    <tr class="${i===0?'new-alert-row':''}">
+      <td style="color:var(--muted)">${state.alerts.length-i}</td>
+      <td style="color:var(--muted)">${a.time}</td>
+      <td style="color:var(--red)">${a.type}</td>
+      <td style="color:var(--amber)">${a.src}</td>
+      <td>${a.dst}</td>
+      <td style="color:var(--blue)">${a.proto}</td>
+      <td><span class="badge badge-${a.sev.toLowerCase()}">${a.sev}</span></td>
+      <td style="color:var(--purple)">${a.conf}%</td>
+      <td><button class="btn btn-red btn-sm" onclick="openIncident(${state.alerts.length-1-i})">RESPOND</button></td>
+    </tr>`).join('');
+
+  // dash recent (top 5)
+  const db = document.getElementById('dashAlertBody');
+  db.innerHTML = [...state.alerts].slice(-5).reverse().map(a=>`
+    <tr>
+      <td style="color:var(--muted);font-size:9px">${a.time}</td>
+      <td style="color:var(--red)">${a.type}</td>
+      <td style="color:var(--amber)">${a.src}</td>
+      <td><span class="badge badge-${a.sev.toLowerCase()}">${a.sev}</span></td>
+      <td><button class="btn btn-red btn-sm" onclick="switchTab('alerts')">VIEW</button></td>
+    </tr>`).join('');
+
+  document.getElementById('alertBadge').textContent = state.alerts.length;
+  document.getElementById('kpiThreats').textContent = state.alerts.length;
+  document.getElementById('cntCritical').textContent = state.critCount;
+  document.getElementById('cntHigh').textContent = state.highCount;
+  document.getElementById('cntMedium').textContent = state.medCount;
+  document.getElementById('cntLow').textContent = state.lowCount;
+  document.getElementById('kpiThreatsTrend').textContent = `▲ ${state.critCount} critical`;
+  document.getElementById('tickerAlerts').textContent = state.alerts.length;
+}
+
+function renderPolicies() {
+  document.getElementById('policyBody').innerHTML = policies.map((p,i)=>`
+    <tr class="policy-row">
+      <td>${p.name}</td>
+      <td><span class="badge badge-${p.type==='PREVENTION'?'critical':p.type==='MITIGATION'?'high':'medium'}" style="font-size:8px">${p.type}</span></td>
+      <td style="color:var(--muted)">${p.cond}</td>
+      <td>${p.threshold}</td>
+      <td style="color:var(--amber)">${p.action}</td>
+      <td><label class="toggle"><input type="checkbox" ${p.enabled?'checked':''} onchange="togglePolicy(${i})"><span class="slider"></span></label></td>
+      <td><button class="btn btn-red btn-sm" onclick="deletePolicy(${i})">✕</button></td>
+    </tr>`).join('');
+
+  document.getElementById('whitelistBody').innerHTML = state.whitelist.map(ip=>`
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:2px 0;border-bottom:1px solid var(--border);">
+      <span style="color:var(--green)">${ip}</span>
+      <button class="btn btn-sm" style="border-color:var(--muted2);color:var(--muted);padding:1px 8px;" onclick="removeFromList('white','${ip}')">✕</button>
+    </div>`).join('');
+
+  document.getElementById('blacklistBody').innerHTML = state.blacklist.map(ip=>`
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:2px 0;border-bottom:1px solid var(--border);">
+      <span style="color:var(--red)">${ip}</span>
+      <button class="btn btn-sm" style="border-color:var(--muted2);color:var(--muted);padding:1px 8px;" onclick="removeFromList('black','${ip}')">✕</button>
+    </div>`).join('');
+}
+
+function renderMLMeters() {
+  const rates = {'Port Scan':98.2,'ARP Spoof':96.8,'DoS Attack':99.1,'Brute Force':94.5,'MITM':91.3,'DNS Spoofing':95.7,'Packet Flood':97.4,'Rogue Device':89.6};
+  document.getElementById('attackMeters').innerHTML = Object.entries(rates).map(([k,v])=>`
+    <div class="ml-meter">
+      <div class="ml-meter-hdr"><span>${k}</span><span style="color:var(--purple)">${v}%</span></div>
+      <div class="ml-meter-bar">
+        <div class="ml-meter-fill" style="width:${v}%;background:${v>95?'var(--green)':v>90?'var(--purple)':'var(--amber)'}"></div>
+      </div>
+    </div>`).join('');
+
+  const cm = [[0.97,0.02,0.01,0],[0.01,0.95,0.03,0.01],[0,0.02,0.96,0.02],[0.01,0,0.02,0.97]];
+  const labels=['TP','FP','FN','TN'];
+  document.getElementById('confMatrix').innerHTML =
+    labels.map(l=>`<div style="text-align:center;font-size:8px;letter-spacing:1px;color:var(--muted);padding:4px 0">${l}</div>`).join('') +
+    cm.flatMap(row=>row.map(v=>`<div class="conf-cell" style="background:rgba(168,85,247,${v*0.6+0.05});color:${v>0.5?'#fff':'#c084fc'}">${(v*100).toFixed(0)}%</div>`)).join('');
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// NETWORK MAP
+// ═══════════════════════════════════════════════════════════════════
+function redrawMap() {
+  const svg = document.getElementById('map-svg');
+  const W = svg.clientWidth || 900, H = 440;
+  const devices = state.devices;
+  const cx = W/2, cy = H/2, r = Math.min(W,H)*0.35;
+
+  let html = `
+    <defs>
+      <filter id="glow"><feGaussianBlur stdDeviation="4" result="b"/><feComposite in="SourceGraphic" in2="b" operator="over"/></filter>
+      <radialGradient id="rg" cx="50%" cy="50%"><stop offset="0%" stop-color="#0a1628"/><stop offset="100%" stop-color="#040c18"/></radialGradient>
+    </defs>
+    <rect width="100%" height="100%" fill="url(#rg)"/>
+    <circle cx="${cx}" cy="${cy}" r="${r+40}" fill="none" stroke="rgba(0,255,136,0.04)" stroke-width="1" stroke-dasharray="4,6"/>
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="rgba(0,255,136,0.06)" stroke-width="1"/>
+  `;
+
+  // Gateway
+  html += `
+    <circle cx="${cx}" cy="${cy}" r="28" fill="#001a0a" stroke="#00ff88" stroke-width="1.5" filter="url(#glow)"/>
+    <text x="${cx}" y="${cy-4}" text-anchor="middle" font-family="Courier New" font-size="9" fill="#00ff88" opacity=".6">GATEWAY</text>
+    <text x="${cx}" y="${cy+10}" text-anchor="middle" font-family="Courier New" font-size="10" font-weight="bold" fill="#00ff88">192.168.1.1</text>
+  `;
+
+  // Devices in a circle
+  devices.forEach((d,i) => {
+    const angle = (i / devices.length) * 2 * Math.PI - Math.PI/2;
+    const dx = cx + r * Math.cos(angle);
+    const dy = cy + r * Math.sin(angle);
+    const isRisky = d.risk === 'HIGH';
+    const col = isRisky ? '#f87171' : '#38bdf8';
+    html += `
+      <line x1="${cx}" y1="${cy}" x2="${dx}" y2="${dy}" stroke="${col}" stroke-width="0.8" opacity="${isRisky?0.4:0.2}" stroke-dasharray="${isRisky?'':'4,4'}"/>
+      <circle cx="${dx}" cy="${dy}" r="18" fill="${isRisky?'#1a0300':'#001020'}" stroke="${col}" stroke-width="1.2" class="map-node" filter="${isRisky?'url(#glow)':''}"/>
+      <text x="${dx}" y="${dy+4}" text-anchor="middle" font-family="Courier New" font-size="9" fill="${col}">.${d.ip.split('.')[3]}</text>
+      <text x="${dx}" y="${dy+28}" text-anchor="middle" font-family="Courier New" font-size="8" fill="#64748b">${d.hostname.substring(0,12)}</text>
+    `;
+  });
+
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  svg.innerHTML = html;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// ARP SCAN SIMULATION
+// ═══════════════════════════════════════════════════════════════════
+function triggerScan() {
+  if(state.scanning) return;
+  state.scanning = true;
+  const bar = document.getElementById('scanBar');
+  const info = document.getElementById('scanInfo');
+  const status = document.getElementById('scanStatus');
+  status.textContent = 'SCANNING...';
+  status.style.color = 'var(--amber)';
+  let p = 0;
+  addLog('Initiating ARP scan on 192.168.1.0/24...','green');
+  const iv = setInterval(()=>{
+    p += Math.random()*8 + 2;
+    if(p >= 100){
+      p=100;
+      clearInterval(iv);
+      state.scanning = false;
+      status.textContent = 'COMPLETE';
+      status.style.color = 'var(--green)';
+      info.textContent = `Discovered ${state.devices.length} hosts — ${new Date().toLocaleTimeString()}`;
+      // Maybe add a new device
+      if(Math.random()>0.5){
+        const newIp = Math.floor(Math.random()*50)+150;
+        if(!state.devices.find(d=>d.ip===`192.168.1.${newIp}`)){
+          state.devices.push(makeDevice(newIp));
+          renderDevices();
+          redrawMap();
+          addLog(`New device found: 192.168.1.${newIp}`,'blue');
+        }
+      }
+      addLog(`ARP scan complete. ${state.devices.length} hosts active.`,'green');
+    }
+    bar.style.width = p+'%';
+    info.textContent = `Probing 192.168.1.${Math.floor(p*2.55)}... (${Math.floor(p)}%)`;
+  },80);
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// ALERT GENERATION
+// ═══════════════════════════════════════════════════════════════════
+function pickWeighted(arr, weights){
+  const r = Math.random(), cum = [];
+  let s=0; weights.forEach(w=>{s+=w;cum.push(s);});
+  return arr[cum.findIndex(c=>r<=c)];
+}
+function randIp(){ return `192.168.1.${Math.floor(Math.random()*254)+1}`; }
+
+function generateAlert() {
+  const type = ATTACKS[Math.floor(Math.random()*ATTACKS.length)];
+  const sev  = pickWeighted(SEVERITY, SEVERITY_WEIGHT);
+  const proto= PROTOCOLS[Math.floor(Math.random()*PROTOCOLS.length)];
+  const conf = Math.floor(Math.random()*20)+80;
+  const alert = {
+    time: new Date().toLocaleTimeString(),
+    type, sev,
+    src: randIp(),
+    dst: randIp(),
+    proto, conf,
+  };
+  state.alerts.push(alert);
+  if(sev==='CRITICAL') state.critCount++;
+  else if(sev==='HIGH') state.highCount++;
+  else if(sev==='MEDIUM') state.medCount++;
+  else state.lowCount++;
+
+  // Anomaly score bump
+  const current = parseFloat(document.getElementById('kpiAnomaly').textContent);
+  const bump = sev==='CRITICAL'?0.15:sev==='HIGH'?0.08:0.03;
+  document.getElementById('kpiAnomaly').textContent = Math.min(0.99,current+bump).toFixed(2);
+  setTimeout(()=>{
+    const cur2 = parseFloat(document.getElementById('kpiAnomaly').textContent);
+    document.getElementById('kpiAnomaly').textContent = Math.max(0.05,cur2-bump+0.01).toFixed(2);
+  }, 5000);
+
+  // Status pill
+  if(sev==='CRITICAL'||sev==='HIGH'){
+    const pill = document.getElementById('statusPill');
+    pill.classList.add('alert-active');
+    pill.innerHTML = `<div class="pulse-dot" style="width:6px;height:6px;background:var(--red);box-shadow:0 0 8px var(--red);"></div> THREAT DETECTED`;
+    setTimeout(()=>{
+      pill.classList.remove('alert-active');
+      pill.innerHTML = `<div class="pulse-dot" style="width:6px;height:6px;"></div> MONITORING`;
+    },6000);
+  }
+
+  addLog(`ALERT [${sev}] ${type} from ${alert.src} → ${alert.dst} (conf: ${conf}%)`, sev==='CRITICAL'?'red':sev==='HIGH'?'amber':'blue');
+  renderAlerts();
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// SYSTEM LOG
+// ═══════════════════════════════════════════════════════════════════
+function addLog(msg, type=''){
+  const log = document.getElementById('sysLog');
+  const ts = new Date().toLocaleTimeString();
+  const cls = type?`log-${type}`:'';
+  log.innerHTML += `<div><span style="color:var(--muted)">[${ts}]</span> <span class="${cls}">${msg}</span></div>`;
+  log.scrollTop = log.scrollHeight;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// PACKET LOG (traffic tab)
+// ═══════════════════════════════════════════════════════════════════
+function addPacketLog(){
+  const log = document.getElementById('packetLog');
+  const proto= PROTOCOLS[Math.floor(Math.random()*PROTOCOLS.length)];
+  const size = Math.floor(Math.random()*1400)+64;
+  const ts = new Date().toLocaleTimeString();
+  const src = randIp(), dst = randIp();
+  const col = proto==='TCP'?'log-green':proto==='UDP'?'log-blue':proto==='ICMP'?'log-amber':proto==='ARP'?'log-purple':'';
+  log.innerHTML = `<div><span style="color:var(--muted)">${ts}</span> <span class="${col}">${proto}</span> ${src} → ${dst} <span style="color:var(--muted)">${size}B</span></div>` + log.innerHTML;
+  // Keep last 50 lines
+  const lines = log.querySelectorAll('div');
+  if(lines.length>50) lines[lines.length-1].remove();
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// REAL-TIME UPDATE LOOP
+// ═══════════════════════════════════════════════════════════════════
+let tick = 0;
+setInterval(()=>{
+  tick++;
+  state.uptime++;
+  const h = String(Math.floor(state.uptime/3600)).padStart(2,'0');
+  const m = String(Math.floor((state.uptime%3600)/60)).padStart(2,'0');
+  const s = String(state.uptime%60).padStart(2,'0');
+  document.getElementById('tickerUptime').textContent = `${h}:${m}:${s}`;
+
+  // Packet rate simulation
+  const basePps = 120 + Math.floor(Math.random()*80);
+  const spike = Math.random()>0.92 ? Math.floor(Math.random()*500) : 0;
+  state.pps = basePps + spike;
+  state.packets += state.pps;
+  state.bw = ((state.pps * 800) / 1e6).toFixed(1); // avg 800B pkt
+
+  document.getElementById('hdrPackets').textContent = state.pps;
+  document.getElementById('hdrBw').textContent = state.bw;
+  document.getElementById('kpiPackets').textContent = state.packets.toLocaleString();
+  document.getElementById('kpiPacketsTrend').textContent = `▲ +${state.pps} /sec`;
+  document.getElementById('tickerTotal').textContent = state.packets.toLocaleString();
+
+  // Traffic chart
+  trafficData.shift(); trafficData.push(state.pps);
+  trafficChart.data.datasets[0].data = [...trafficData];
+  trafficChart.update('none');
+
+  // Live traffic tab charts
+  const ld = liveTrafficChart.data.datasets[0].data;
+  ld.shift(); ld.push(state.pps);
+  liveTrafficChart.update('none');
+
+  const bwIn = parseFloat(state.bw);
+  const bwOut = (bwIn * (0.6+Math.random()*0.3)).toFixed(2);
+  bwChart.data.datasets[0].data.shift(); bwChart.data.datasets[0].data.push(bwIn);
+  bwChart.data.datasets[1].data.shift(); bwChart.data.datasets[1].data.push(parseFloat(bwOut));
+  bwChart.update('none');
+
+  document.getElementById('tBwIn').innerHTML = `${bwIn} <span style="font-size:12px;color:var(--muted)">Mbps</span>`;
+  document.getElementById('tBwOut').innerHTML = `${bwOut} <span style="font-size:12px;color:var(--muted)">Mbps</span>`;
+  document.getElementById('tPktSize').innerHTML = `${Math.floor(Math.random()*600+400)} <span style="font-size:12px;color:var(--muted)">bytes</span>`;
+  document.getElementById('tFlows').textContent = Math.floor(state.devices.length * (2+Math.random()*3));
+
+  // Protocol distribution update
+  protoChart.data.datasets[0].data = [
+    40+Math.floor(Math.random()*10), 20+Math.floor(Math.random()*8),
+    10+Math.floor(Math.random()*5), 8+Math.floor(Math.random()*4),
+    5+Math.floor(Math.random()*3), 3+Math.floor(Math.random()*3)
+  ];
+  protoChart.update('none');
+
+  // Packet log
+  if(tick%2===0) addPacketLog();
+
+  // Random alerts
+  if(Math.random() > 0.97) generateAlert();
+
+  // Startup log messages
+  if(tick===2)  addLog('Scapy packet sniffer initialized on en0','green');
+  if(tick===5)  addLog('Isolation Forest model loaded from disk','purple');
+  if(tick===8)  addLog('ARP module active — monitoring 192.168.1.0/24','green');
+  if(tick===12) addLog('Socket.IO server ready on port 5000','blue');
+  if(tick===15) addLog('DNN+LSTM classifier ready — 8 attack classes','purple');
+  if(tick===20) addLog('MongoDB connection established','green');
+  if(tick===25) addLog('Policy engine loaded — 6 rules active','amber');
+
+}, 1000);
+
+// Force initial alert after 8 seconds
+setTimeout(generateAlert, 8000);
+setTimeout(generateAlert, 15000);
+
+// ═══════════════════════════════════════════════════════════════════
+// INCIDENT RESPONSE MODAL
+// ═══════════════════════════════════════════════════════════════════
+const IR_CONTENT = [
+  (a) => `
+    <div class="field"><label>DETECTED THREAT</label>
+      <input readonly value="${a.type} — Severity: ${a.sev}">
+    </div>
+    <div class="grid-2">
+      <div class="field"><label>SOURCE IP</label><input readonly value="${a.src}"></div>
+      <div class="field"><label>TARGET IP</label><input readonly value="${a.dst}"></div>
+    </div>
+    <div class="grid-2">
+      <div class="field"><label>PROTOCOL</label><input readonly value="${a.proto}"></div>
+      <div class="field"><label>ML CONFIDENCE</label><input readonly value="${a.conf}%"></div>
+    </div>
+    <div class="field"><label>TIMESTAMP</label><input readonly value="${a.time}"></div>`,
+
+  (a) => `
+    <div class="field"><label>ATTACK VECTOR ANALYSIS</label>
+      <textarea readonly rows="3">${a.type} detected from ${a.src}. This attack targets ${a.dst} via ${a.proto} protocol. ML model confidence: ${a.conf}%. Classified as ${a.sev} severity based on packet rate and behaviour signature.</textarea>
+    </div>
+    <div class="field"><label>AFFECTED SYSTEMS</label>
+      <input readonly value="${a.dst} (Target) — ${a.src} (Attacker)">
+    </div>
+    <div class="field"><label>RISK ASSESSMENT</label>
+      <select><option>${a.sev==='CRITICAL'?'Immediate action required':a.sev==='HIGH'?'High priority — respond within 15min':'Monitor and log'}</option></select>
+    </div>`,
+
+  (a) => `
+    <div class="field"><label>CONTAINMENT ACTION</label>
+      <select>
+        <option>Block IP: ${a.src}</option>
+        <option>Rate-limit traffic from ${a.src}</option>
+        <option>Isolate target ${a.dst}</option>
+        <option>Drop ${a.proto} packets from ${a.src}</option>
+      </select>
+    </div>
+    <div class="field"><label>FIREWALL RULE</label>
+      <input readonly value="iptables -I INPUT -s ${a.src} -j DROP">
+    </div>
+    <div class="field"><label>NOTES</label>
+      <textarea rows="2" placeholder="Add containment notes..."></textarea>
+    </div>`,
+
+  (a) => `
+    <div class="field"><label>RESOLUTION STATUS</label>
+      <select><option>RESOLVED</option><option>FALSE POSITIVE</option><option>ESCALATED</option><option>MONITORING</option></select>
+    </div>
+    <div class="field"><label>ROOT CAUSE</label>
+      <textarea rows="2" placeholder="Document root cause..."></textarea>
+    </div>
+    <div class="field"><label>POST-INCIDENT ACTION</label>
+      <input placeholder="e.g. Update firewall rules, patch system...">
+    </div>
+    <p style="font-size:10px;color:var(--green);margin-top:8px;">✓ Incident will be logged to MongoDB and report generated.</p>`,
+];
+
+function openIncident(idx) {
+  state.currentIncident = state.alerts[state.alerts.length-1-idx] || state.alerts[state.alerts.length-1];
+  state.currentStep = 1;
+  updateModal();
+  document.getElementById('irModal').classList.add('open');
+}
+function closeModal(){ document.getElementById('irModal').classList.remove('open'); }
+function nextStep(){
+  if(state.currentStep<4){ state.currentStep++; updateModal(); }
+  else closeModal();
+}
+function updateModal(){
+  const a = state.currentIncident;
+  [1,2,3,4].forEach(i=>{
+    const el = document.getElementById('step'+i);
+    el.className = 'step';
+    if(i<state.currentStep) el.classList.add('done');
+    else if(i===state.currentStep) el.classList.add('active');
+  });
+  document.getElementById('irContent').innerHTML = IR_CONTENT[state.currentStep-1](a);
+  document.getElementById('irNextBtn').textContent = state.currentStep===4 ? 'CLOSE INCIDENT ✓' : 'NEXT STEP →';
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// POLICY HELPERS
+// ═══════════════════════════════════════════════════════════════════
+function togglePolicy(i){ policies[i].enabled = !policies[i].enabled; renderPolicies(); }
+function deletePolicy(i){ policies.splice(i,1); renderPolicies(); }
+function addPolicy(){
+  policies.push({name:'New Rule',type:'DETECTION',cond:'Custom condition',threshold:'—',action:'ALERT',enabled:false});
+  renderPolicies();
+}
+function addToWhitelist(){
+  const v = document.getElementById('whitelistInput').value.trim();
+  if(v){ state.whitelist.push(v); document.getElementById('whitelistInput').value=''; renderPolicies(); }
+}
+function addToBlacklist(){
+  const v = document.getElementById('blacklistInput').value.trim();
+  if(v){ state.blacklist.push(v); document.getElementById('blacklistInput').value=''; renderPolicies(); }
+}
+function removeFromList(which, ip){
+  if(which==='white') state.whitelist=state.whitelist.filter(x=>x!==ip);
+  else state.blacklist=state.blacklist.filter(x=>x!==ip);
+  renderPolicies();
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// EXPORTS
+// ═══════════════════════════════════════════════════════════════════
+function exportAlerts(){
+  const rows = ['#,Time,Type,Source,Destination,Protocol,Severity,ML Conf',
+    ...state.alerts.map((a,i)=>`${i+1},${a.time},${a.type},${a.src},${a.dst},${a.proto},${a.sev},${a.conf}%`)
+  ].join('\n');
+  download('lan-guardian-alerts.csv','text/csv',rows);
+}
+function exportDevices(){
+  const rows = ['IP,MAC,Vendor,Hostname,Status,Risk',
+    ...state.devices.map(d=>`${d.ip},${d.mac},${d.vendor},${d.hostname},${d.status},${d.risk}`)
+  ].join('\n');
+  download('lan-guardian-devices.csv','text/csv',rows);
+}
+function download(name,type,content){
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([content],{type}));
+  a.download = name; a.click();
+}
+function clearAlerts(){
+  state.alerts=[]; state.critCount=state.highCount=state.medCount=state.lowCount=0;
+  renderAlerts();
+}
+function retrain(){
+  addLog('Initiating model retraining...','purple');
+  document.getElementById('mlLastTrained').textContent = new Date().toLocaleString();
+  const acc = (97.4 + Math.random()*0.5).toFixed(1);
+  setTimeout(()=>{
+    document.getElementById('mlAcc').textContent = acc+'%';
+    mlChart.data.datasets[0].data.push(parseFloat(acc));
+    mlChart.data.labels.push('New');
+    mlChart.update();
+    addLog(`Retraining complete. New accuracy: ${acc}%`,'green');
+  }, 3000);
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// TAB NAVIGATION
+// ═══════════════════════════════════════════════════════════════════
+function switchTab(name){
+  document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');
+  document.querySelector(`[data-tab="${name}"]`).classList.add('active');
+  if(name==='map') setTimeout(redrawMap,100);
+}
+document.querySelectorAll('.nav-item').forEach(el=>{
+  el.addEventListener('click',()=>switchTab(el.dataset.tab));
+});
+
+// ═══════════════════════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════════════════════
+renderDevices();
+renderAlerts();
+renderPolicies();
+renderMLMeters();
+document.getElementById('mlLastTrained').textContent = new Date().toLocaleString();
+addLog('LAN Guardian NIDS initialized.','green');
+addLog('Loading ML models...','purple');
+setTimeout(redrawMap, 500);
+</script>
+</body>
+</html>
